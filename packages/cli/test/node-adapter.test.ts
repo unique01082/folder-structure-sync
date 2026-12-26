@@ -183,4 +183,64 @@ describe("Node filesystem adapter", () => {
     ]));
     await expect(lstat(join(external, "child"))).rejects.toMatchObject({ code: "ENOENT" });
   });
+
+  describe("filesystem edge cases", () => {
+    it("handles NFC and NFD spellings of the same name without failing or losing entries", async () => {
+      const source = await tempDirectory();
+      const target = await tempDirectory();
+      const nfc = "caf\u00e9";
+      const nfd = "cafe\u0301";
+      await mkdir(join(source, nfd));
+      await mkdir(join(target, nfc));
+      const adapter = new NodeFileSystemAdapter();
+      const plan = createSyncPlan((await adapter.scanDirectories(source, [])).snapshot, (await adapter.scanDirectories(target, [])).snapshot);
+
+      const result = await adapter.applyDirectories(target, plan, { exclusions: [], sourcePath: source });
+
+      expect(result.directories.every((directory) => directory.status !== "failed")).toBe(true);
+      await expect(lstat(join(target, nfc))).resolves.toBeDefined();
+    });
+
+    it("creates deeply nested directories whose full path is long", async () => {
+      const source = await tempDirectory();
+      const target = await tempDirectory();
+      const segments = Array.from({ length: 12 }, (_, index) => `${String(index).padStart(2, "0")}-${"d".repeat(40)}`);
+      const relative = segments.join("/");
+      await mkdir(join(source, ...segments), { recursive: true });
+      const adapter = new NodeFileSystemAdapter();
+      const plan = createSyncPlan((await adapter.scanDirectories(source, [])).snapshot, (await adapter.scanDirectories(target, [])).snapshot);
+
+      const result = await adapter.applyDirectories(target, plan, { exclusions: [], sourcePath: source });
+
+      expect(result.directories.map((directory) => directory.status)).toEqual(Array(12).fill("created"));
+      expect((await lstat(join(target, relative))).isDirectory()).toBe(true);
+    });
+
+    it.runIf(process.platform !== "win32" && process.getuid?.() !== 0)("reports a read-only target directory as failed and creates nothing", async () => {
+      const source = await tempDirectory();
+      const target = await tempDirectory();
+      await mkdir(join(source, "child"));
+      const adapter = new NodeFileSystemAdapter();
+      const plan = createSyncPlan((await adapter.scanDirectories(source, [])).snapshot, (await adapter.scanDirectories(target, [])).snapshot);
+      await chmod(target, 0o555);
+      try {
+        const result = await adapter.applyDirectories(target, plan, { exclusions: [], sourcePath: source });
+        expect(result.directories).toEqual([expect.objectContaining({ relativePath: "child", status: "failed" })]);
+        await expect(lstat(join(target, "child"))).rejects.toMatchObject({ code: "ENOENT" });
+      } finally {
+        await chmod(target, 0o755);
+      }
+    });
+
+    it.runIf(process.platform !== "win32" && process.getuid?.() !== 0)("rejects an unreadable source subdirectory with an unreadable error", async () => {
+      const source = await tempDirectory();
+      await mkdir(join(source, "locked"));
+      await chmod(join(source, "locked"), 0o000);
+      try {
+        await expect(new NodeFileSystemAdapter().scanDirectories(source, [])).rejects.toBeDefined();
+      } finally {
+        await chmod(join(source, "locked"), 0o755);
+      }
+    });
+  });
 });
