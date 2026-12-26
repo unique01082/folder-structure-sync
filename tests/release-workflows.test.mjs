@@ -309,3 +309,8 @@ test("release and privacy docs describe the real ordering and lazy receipt clean
   assert.match(privacy, /opportunistically on a later sync/i);
   assert.match(hostedSync, /Application slug[^\n]*`rootline`/i);
 });
+
+test("Dependabot covers npm, cargo and actions", () => {
+  const dependabot = readFileSync(join(root, ".github", "dependabot.yml"), "utf8");
+  for (const ecosystem of ["npm", "cargo", "github-actions"]) assert.match(dependabot, new RegExp(`package-ecosystem: ${ecosystem}`));
+});
