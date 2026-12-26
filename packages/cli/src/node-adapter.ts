@@ -122,6 +122,8 @@ function isMissing(error: unknown): boolean {
 export interface DirectoryScan {
   readonly snapshot: DirectorySnapshot;
   readonly skippedSymlinks: readonly string[];
+  /** Directories whose contents were not scanned because they hold a `.ignore` file ("." is the root). */
+  readonly ignoredDirectories: readonly string[];
 }
 
 export type DirectoryResultStatus = "created" | "already-exists" | "would-create" | "failed";
@@ -184,9 +186,11 @@ export class NodeFileSystemAdapter {
 
     const entries: string[] = [];
     const skippedSymlinks: string[] = [];
+    const ignoredDirectories: string[] = [];
     const visit = async (currentPath: string, relativePath: string): Promise<void> => {
       throwIfCancelled(signal);
       if (await exists(join(currentPath, ".ignore"))) {
+        ignoredDirectories.push(relativePath || ".");
         return;
       }
       let names: string[];
@@ -229,6 +233,7 @@ export class NodeFileSystemAdapter {
         skippedLinks: skippedSymlinks,
       }),
       skippedSymlinks: Object.freeze(skippedSymlinks),
+      ignoredDirectories: Object.freeze(ignoredDirectories),
     };
   }
 

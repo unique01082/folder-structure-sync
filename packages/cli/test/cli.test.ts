@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { lstat, mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -59,12 +60,47 @@ describe("folder-sync command", () => {
     expect(code).toBe(0);
   });
 
+  it("reports subtrees skipped by .ignore in --json and warns in text mode", async () => {
+    const root = await tempDirectory();
+    await mkdir(join(root, "source", "keep"), { recursive: true });
+    await mkdir(join(root, "source", "skip", "inner"), { recursive: true });
+    await writeFile(join(root, "source", "skip", ".ignore"), "");
+    await mkdir(join(root, "target"));
+    const json = JSON.parse(run(join(root, "source"), join(root, "target"), "--dry-run", "--json").stdout);
+    expect(json.ignoredDirectories).toEqual(["skip"]);
+    expect(json.plan.missing).toEqual(["keep", "skip"]);
+    const text = run(join(root, "source"), join(root, "target"), "--dry-run");
+    expect(text.stderr).toContain("1 source folder(s) skipped because of .ignore");
+    const clean = await tempDirectory();
+    await mkdir(join(clean, "a"));
+    await mkdir(join(clean, "t"));
+    expect(JSON.parse(run(join(clean, "a"), join(clean, "t"), "--dry-run", "--json").stdout)).not.toHaveProperty("ignoredDirectories");
+  });
+
+  it("--log appends one JSON line per created folder and nothing in dry-run", async () => {
+    const root = await tempDirectory();
+    await mkdir(join(root, "source", "a", "b"), { recursive: true });
+    await mkdir(join(root, "target"));
+    const logPath = join(root, "created.log");
+    run(join(root, "source"), join(root, "target"), "--dry-run", "--log", logPath);
+    await expect(lstat(logPath)).rejects.toThrow();
+    const result = run(join(root, "source"), join(root, "target"), "--auto", "--json", "--log", logPath);
+    expect(result.status).toBe(0);
+    const lines = readFileSync(logPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(lines.map((line) => line.relativePath)).toEqual(["a", "a/b"]);
+    expect(lines[1].path).toBe(join(root, "target", "a", "b"));
+    expect(run(join(root, "source"), join(root, "target"), "--auto", "--log", "--json").status).toBe(2);
+    // Nothing is logged when no folder is created.
+    run(join(root, "source"), join(root, "target"), "--auto", "--json", "--log", logPath);
+    expect(readFileSync(logPath, "utf8").trim().split("\n")).toHaveLength(2);
+  });
+
   it("prints help with every legacy and v2 flag", () => {
     const result = run("--help");
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
-    for (const flag of ["--dry-run", "--verbose", "--auto", "--config <path>", "--json"]) {
+    for (const flag of ["--dry-run", "--verbose", "--auto", "--config <path>", "--json", "--log <file>"]) {
       expect(result.stdout).toContain(flag);
     }
   });
