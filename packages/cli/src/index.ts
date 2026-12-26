@@ -217,8 +217,17 @@ const invokedAsCommand = process.argv[1] !== undefined && realpathSync(process.a
 if (invokedAsCommand) {
   const json = process.argv.includes("--json");
   const verbose = process.argv.includes("--verbose") || process.argv.includes("-v");
+  // A closed pipe (for example `folder-sync ... --json | head -c1`) must not crash with an unhandled EPIPE.
+  for (const stream of [process.stdout, process.stderr]) {
+    stream.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code === "EPIPE") {
+        process.exit(process.exitCode ?? 0);
+      }
+      throw error;
+    });
+  }
   run(process.argv.slice(2)).then((result) => {
-    printResult(result, json, verbose);
     process.exitCode = result.exitCode;
+    printResult(result, json, verbose);
   });
 }

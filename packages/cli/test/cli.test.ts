@@ -1,5 +1,5 @@
 import { lstat, mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -44,6 +44,21 @@ afterEach(async () => {
 });
 
 describe("folder-sync command", () => {
+  it("does not crash with EPIPE when the reader closes the pipe early", async () => {
+    const root = await tempDirectory();
+    await mkdir(join(root, "source", "a"), { recursive: true });
+    await mkdir(join(root, "target"));
+    const child = spawn(process.execPath, [cliPath, join(root, "source"), join(root, "target"), "--json", "--dry-run"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child.stdout.destroy();
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+    const code = await new Promise<number | null>((resolveExit) => child.on("close", resolveExit));
+    expect(stderr).not.toContain("EPIPE");
+    expect(code).toBe(0);
+  });
+
   it("prints help with every legacy and v2 flag", () => {
     const result = run("--help");
 
