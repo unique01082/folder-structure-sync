@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { readFileSync, realpathSync } from "node:fs";
+import { appendFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { resolve } from "node:path";
 
@@ -31,12 +32,15 @@ interface CliOptions {
   readonly auto: boolean;
   readonly json: boolean;
   readonly configPath?: string | undefined;
+  readonly logPath?: string | undefined;
   readonly help: boolean;
   readonly version: boolean;
 }
 
 export interface CliOutput {
   source?: { readonly entries: number; readonly skippedSymlinks: readonly string[] };
+  /** Source subtrees skipped because of a `.ignore` file ("." = the whole source). */
+  ignoredDirectories?: readonly string[];
   target?: { readonly status: string; readonly entries?: number };
   plan?: { readonly fingerprint: string; readonly missing: readonly string[] };
   directories?: ApplyResult["directories"];
@@ -59,6 +63,7 @@ function usage(): string {
     "  -a, --auto          Create every missing folder without prompts",
     "      --config <path> Read exclusions from this JSON file",
     "      --json          Emit one JSON document; requires --dry-run or --auto",
+    "      --log <file>    Append one JSON line per created folder (off by default; undo with rmdir)",
     "      --version       Print the package version",
   ].join("\n");
 }
@@ -70,6 +75,7 @@ function parseArguments(arguments_: readonly string[]): CliOptions {
   let auto = false;
   let json = false;
   let configPath: string | undefined;
+  let logPath: string | undefined;
   let help = false;
   let showVersion = false;
   for (let index = 0; index < arguments_.length; index += 1) {
@@ -85,6 +91,11 @@ function parseArguments(arguments_: readonly string[]): CliOptions {
       if (!value || value.startsWith("-")) throw configArgumentError();
       configPath = value;
       index += 1;
+    } else if (argument === "--log") {
+      const value = arguments_[index + 1];
+      if (!value || value.startsWith("-")) throw new UsageError("--log requires a file path.");
+      logPath = value;
+      index += 1;
     } else if (argument.startsWith("-")) {
       throw new UsageError(`Unknown option: ${argument}`);
     } else {
@@ -97,7 +108,7 @@ function parseArguments(arguments_: readonly string[]): CliOptions {
   if (!help && !showVersion && json && !dryRun && !auto) {
     throw new UsageError("--json requires --dry-run or --auto.");
   }
-  return { source: positional[0], target: positional[1], dryRun, verbose, auto, json, configPath, help, version: showVersion };
+  return { source: positional[0], target: positional[1], dryRun, verbose, auto, json, configPath, logPath, help, version: showVersion };
 }
 
 function configArgumentError(): UsageError {
@@ -158,6 +169,7 @@ export async function run(
       target: { status: targetStatus, entries: target.snapshot.entries.length },
       plan: { fingerprint: plan.fingerprint, missing: plan.missing },
     };
+    if (source.ignoredDirectories.length > 0) output.ignoredDirectories = source.ignoredDirectories;
     if (plan.missing.length === 0 || options.dryRun) {
       if (options.dryRun && targetStatus !== "would-create") {
         output.directories = plan.missing.map((relativePath) => ({ relativePath, status: "would-create" }));
@@ -172,11 +184,21 @@ export async function run(
         return { output: { ...output, cancelled: true }, exitCode: EXIT_CODES.SUCCESS };
       }
     }
+    const logFile = options.logPath ? resolve(cwd, options.logPath) : undefined;
+    // Fail before changing anything if the log cannot be written.
+    if (logFile) await appendFile(logFile, "");
     const result = await adapter.applyDirectories(targetPath, plan, {
       exclusions: config.exclusions,
       sourcePath,
     });
     output.directories = result.directories;
+    if (logFile) {
+      const createdAt = new Date().toISOString();
+      const lines = result.directories
+        .filter((directory) => directory.status === "created")
+        .map((directory) => JSON.stringify({ createdAt, path: resolve(targetPath, ...directory.relativePath.split("/")), relativePath: directory.relativePath }));
+      if (lines.length > 0) await appendFile(logFile, `${lines.join("\n")}\n`);
+    }
     if (result.directories.some((directory) => directory.status === "failed")) {
       output.error = { code: ROOTLINE_ERROR_CODES.PARTIAL_FAILURE, message: "Some directories could not be created." };
       return { output, exitCode: EXIT_CODES.FAILURE };
@@ -206,6 +228,9 @@ function printResult(result: { output: CliOutput; exitCode: number; text?: strin
   } else if (result.output.error) {
     process.stderr.write(`Error [${result.output.error.code}]: ${result.output.error.message}\n`);
   } else {
+    if (result.output.ignoredDirectories?.length) {
+      process.stderr.write(`Warning: ${result.output.ignoredDirectories.length} source folder(s) skipped because of .ignore files (use --json to list them).\n`);
+    }
     if (verbose && result.output.source && result.output.target) {
       process.stdout.write(`Source entries: ${result.output.source.entries}\nTarget entries: ${result.output.target.entries ?? 0}\n`);
     }
