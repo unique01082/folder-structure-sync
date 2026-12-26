@@ -163,7 +163,7 @@ jobs:
           cp "$dmg" release-assets/rootline-2.0.0-darwin-universal.dmg
           cp "$updater" release-assets/rootline-2.0.0-darwin-universal.app.tar.gz
           cp "$updater.sig" release-assets/rootline-2.0.0-darwin-universal.app.tar.gz.sig
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rootline-darwin-universal
           path: release-assets
@@ -237,7 +237,7 @@ jobs:
           New-Item -ItemType Directory -Path release-assets | Out-Null
           Copy-Item $installer.FullName "release-assets/rootline-2.0.0-$env:PLATFORM-setup.exe"
           Copy-Item "$($installer.FullName).sig" "release-assets/rootline-2.0.0-$env:PLATFORM-setup.exe.sig"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rootline-${{ matrix.platform }}
           path: release-assets
