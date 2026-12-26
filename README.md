@@ -4,13 +4,13 @@
 
 Rootline safely reproduces a directory structure from one location into another without copying files or deleting existing content.
 
-> **Release status:** `2.0.0` is a release candidate. Stable npm and desktop downloads are available only after the fail-closed release workflows complete with real signing and deployment credentials. Check [GitHub Releases](https://github.com/unique01082/folder-structure-sync/releases) and [npm](https://www.npmjs.com/package/folder-structure-sync) before installing; this repository does not claim unpublished artifacts are live.
+> **Release status (checked 2026-12-26 with `npm view folder-structure-sync version`):** the published npm package is still **`1.1.0`**. **`2.0.0` has not been released**: there are no signed desktop installers and no `2.0.0` on npm yet; the code in this repository is a release candidate. Rootline is a free tool that runs offline. **Optional hosted profile sync has no production service running yet**, so the sign-in/sync features only work against a service you run yourself. Local synchronization needs no account and no network. Check [GitHub Releases](https://github.com/unique01082/folder-structure-sync/releases) and [npm](https://www.npmjs.com/package/folder-structure-sync) for the current state; this repository does not claim unpublished artifacts are live.
 
 ## Quick start
 
 1. **Choose:** use the desktop application on macOS Universal or Windows x64/ARM64, or use the `folder-sync` CLI with Node.js 20 or newer.
-2. **Install:** after `2.0.0` appears on the official release pages, download a signed installer or run `npm install --global folder-structure-sync@2.0.0`.
-3. **Authenticate (optional):** sign in only if you want saved profiles synchronized. Rootline works fully offline and never requires an account for local synchronization.
+2. **Install:** today only the legacy CLI is published: `npm install --global folder-structure-sync@1.1.0`. Once `2.0.0` appears on the official release pages, download a signed installer or install `folder-structure-sync@2.0.0`.
+3. **Authenticate (optional, no hosted service yet):** sign in only if you want saved profiles synchronized once a sync service is available. Rootline works fully offline and never requires an account for local synchronization.
 4. **Try safely:** preview before applying: `folder-sync ./source ./target --dry-run`.
 
 ## What Rootline does
