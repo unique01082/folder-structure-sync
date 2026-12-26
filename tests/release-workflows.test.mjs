@@ -38,7 +38,7 @@ test("all workflows are valid YAML", () => {
 test("production dependency audits fail closed before CI and every release mutation", () => {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   assert.equal(manifest.scripts["audit:prod"], "pnpm audit --prod --audit-level high");
-  assert.equal(manifest.pnpm.overrides["js-yaml@>=5.0.0 <=5.2.1"], "5.2.2");
+  assert.equal(manifest.pnpm.overrides["js-yaml@>=5.0.0 <=5.4.0"], "5.4.1");
 
   for (const name of workflows) {
     assert.match(workflow(name), /pnpm audit --prod --audit-level high/, `${name} must enforce the production audit`);
@@ -51,8 +51,8 @@ test("production dependency audits fail closed before CI and every release mutat
   assert.ok(desktopRelease.indexOf("pnpm audit --prod --audit-level high") < desktopRelease.indexOf("tauri signer sign"));
 
   const lockfile = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
-  assert.match(lockfile, /js-yaml@5\.2\.2/);
-  assert.doesNotMatch(lockfile, /js-yaml@5\.2\.1/);
+  assert.match(lockfile, /js-yaml@5\.4\.1/);
+  assert.doesNotMatch(lockfile, /js-yaml@5\.2\.2/);
 });
 
 test("CI and API release build and health-smoke the production image before publishing it", () => {
