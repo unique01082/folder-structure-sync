@@ -40,8 +40,8 @@
     "eslint": "^9.39.1",
     "globals": "^16.5.0",
     "typescript": "^5.9.2",
-    "typescript-eslint": "^8.46.1",
+    "typescript-eslint": "^8.79.0",
     "vitest": "^3.2.4",
-    "yaml": "^2.8.1"
+    "yaml": "^2.9.1"
   }
 }
